@@ -14,3 +14,18 @@ The blank identified import of `github.com/jackc/pgx/v5/stdlib` can be replaced
 with this package, and the standard library `sql.Open` function can be replaced
 with the equivalent `Open` from `splunksql`. An example can be found
 [here](example_test.go).
+
+## Driver Options
+
+The driver options of `pgx` that cannot be set with a data source name, like
+`stdlib.OptionAfterConnect`, are supported by `OpenDB`. It replaces
+`stdlib.OpenDB`. The `pgx` options are passed in a slice and the options of the
+instrumentation follow.
+
+```go
+db := splunkpgx.OpenDB(
+	*config,
+	[]stdlib.OptionOpenDB{stdlib.OptionAfterConnect(afterConnect)},
+	splunksql.WithTracerProvider(tp),
+)
+```
