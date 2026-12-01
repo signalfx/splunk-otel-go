@@ -40,7 +40,7 @@ const instrumentationName = "github.com/signalfx/splunk-otel-go/instrumentation/
 type config struct {
 	*internal.Config
 
-	DBSystem         DBSystem
+	DBSystemName     string
 	DBName           string
 	ConnectionString string
 }
@@ -198,7 +198,7 @@ func WithConnectionConfig(system DBSystem, cfg ConnectionConfig) Option { //noli
 	attrs = append(attrs, system.Attribute())
 
 	return optionFunc(func(c *config) {
-		c.DBSystem = system
+		c.DBSystemName = system.Attribute().Value.AsString()
 		c.DBName = cfg.Name
 		c.ConnectionString = cfg.ConnectionString
 		c.DefaultStartOpts = append(c.DefaultStartOpts, trace.WithAttributes(attrs...))

@@ -139,7 +139,10 @@ func OpenDB(c driver.Connector, opts ...Option) *sql.DB {
 		poolName = cfg.DBName
 	}
 	if poolName == "" {
-		poolName = cfg.DBSystem.Attribute().Value.AsString()
+		poolName = cfg.DBSystemName
+	}
+	if poolName == "" {
+		poolName = DBSystemOtherSQL.Attribute().Value.AsString()
 	}
 	registerDBMetrics(db, closerConn, &cfg, poolName)
 
