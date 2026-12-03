@@ -101,7 +101,7 @@ func (c *otelConn) ExecContext(ctx context.Context, query string, args []driver.
 		}
 	}
 
-	err := c.config.withSpan(ctx, moniker.Exec, f, trace.WithAttributes(semconv.DBStatementKey.String(query)))
+	err := c.config.withFastPathSpan(ctx, moniker.Exec, f, trace.WithAttributes(semconv.DBStatementKey.String(query)))
 	return res, err
 }
 
@@ -143,7 +143,7 @@ func (c *otelConn) QueryContext(ctx context.Context, query string, args []driver
 		}
 	}
 
-	err := c.config.withSpan(ctx, moniker.Query, f, trace.WithAttributes(semconv.DBStatementKey.String(query)))
+	err := c.config.withFastPathSpan(ctx, moniker.Query, f, trace.WithAttributes(semconv.DBStatementKey.String(query)))
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +192,12 @@ func (c *otelConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.T
 		}
 	} else {
 		// Fallback to explicitly wrapping Begin.
+		if opts.Isolation != 0 {
+			return nil, errors.New("sql: driver does not support non-default isolation level")
+		}
+		if opts.ReadOnly {
+			return nil, errors.New("sql: driver does not support read-only transactions")
+		}
 		f = func(context.Context) error {
 			var err error
 			tx, err = c.Conn.Begin() //nolint:staticcheck // Ensure backwards support of deprecated interface.
@@ -207,10 +213,14 @@ func (c *otelConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.T
 }
 
 // ResetSession traces the call to the wrapped Connection ResetSession method.
+// If the wrapped connection does not implement driver.SessionResetter, nil is
+// returned without creating a span.
 func (c *otelConn) ResetSession(ctx context.Context) error {
 	resetter, ok := c.Conn.(driver.SessionResetter)
 	if !ok {
-		return driver.ErrSkip
+		// Match database/sql's no-op when the connection has no resetter.
+		// ResetSession has no driver.ErrSkip fallback.
+		return nil
 	}
 
 	return c.config.withSpan(ctx, moniker.Reset, resetter.ResetSession)
