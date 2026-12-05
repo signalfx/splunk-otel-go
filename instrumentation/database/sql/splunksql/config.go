@@ -40,6 +40,7 @@ const instrumentationName = "github.com/signalfx/splunk-otel-go/instrumentation/
 type config struct {
 	*internal.Config
 
+	DBSystemName     string
 	DBName           string
 	ConnectionString string
 }
@@ -178,15 +179,28 @@ func withRegistrationConfig(driverName, dataSourceName string) Option {
 		connCfg, _ = urlDSNParse(dataSourceName)
 	}
 
-	attrs, err := connCfg.Attributes()
+	return WithConnectionConfig(regCfg.DBSystem, connCfg)
+}
+
+// WithConnectionConfig returns an Option that describes the database that is
+// being accessed. The database system and the connection settings are used to
+// set the attributes required and recommended by the OpenTelemetry semantic
+// conventions on every span.
+//
+// This is mostly useful with [OpenDB], because a [driver.Connector] does not
+// carry a data source name that could be parsed. The connection string of cfg
+// must not contain any credentials.
+func WithConnectionConfig(system DBSystem, cfg ConnectionConfig) Option { //nolint: gocritic // Mirrors the type used by DSNParser, pass it by value.
+	attrs, err := cfg.Attributes()
 	if err != nil {
 		otel.Handle(err)
 	}
-	attrs = append(attrs, regCfg.DBSystem.Attribute())
+	attrs = append(attrs, system.Attribute())
 
 	return optionFunc(func(c *config) {
-		c.DBName = connCfg.Name
-		c.ConnectionString = connCfg.ConnectionString
+		c.DBSystemName = system.Attribute().Value.AsString()
+		c.DBName = cfg.Name
+		c.ConnectionString = cfg.ConnectionString
 		c.DefaultStartOpts = append(c.DefaultStartOpts, trace.WithAttributes(attrs...))
 	})
 }

@@ -22,7 +22,11 @@ import (
 	"strconv"
 	"strings"
 
+	pgx "github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/signalfx/splunk-otel-go/instrumentation/database/sql/splunksql"
+	"github.com/signalfx/splunk-otel-go/instrumentation/github.com/jackc/pgx/v5/splunkpgx"
 )
 
 type server struct {
@@ -72,6 +76,30 @@ func Example() {
 
 	srv := &server{DB: db}
 	if err := srv.listenAndServe(); err != nil {
+		panic(err)
+	}
+}
+
+func ExampleOpenDB() {
+	config, err := pgx.ParseConfig("postgres://localhost:5432/dbname")
+	if err != nil {
+		panic(err)
+	}
+
+	// Driver options can not be set with a data source name, pass them to
+	// OpenDB instead.
+	db := splunkpgx.OpenDB(
+		*config,
+		[]stdlib.OptionOpenDB{
+			stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) error {
+				_, err := conn.Exec(ctx, "SET application_name = 'orders'")
+				return err
+			}),
+		},
+	)
+	defer db.Close()
+
+	if err := db.PingContext(context.Background()); err != nil {
 		panic(err)
 	}
 }

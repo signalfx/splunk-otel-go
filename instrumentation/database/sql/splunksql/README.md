@@ -16,3 +16,6 @@ This package can be used directly as well. It becomes the users responsibility
 to ensure accurate and complete information about the database system is passed
 as attributes to ensure OpenTelemetry semantic conventions are satisfied. An
 example of this can be found [here](./example_test.go).
+
+When a database is opened from a `driver.Connector` instead of a data source
+name, use `OpenDB` and describe the database with `WithConnectionConfig`.

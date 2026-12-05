@@ -105,12 +105,53 @@ func Open(driverName, dataSourceName string, opts ...Option) (*sql.DB, error) {
 	closerConn := newCloserConnector(conn, db)
 	db = sql.OpenDB(closerConn)
 
-	// Register asynchronous metrics collection
-	// for the db that is returned by this function.
-	poolName := cfg.ConnectionString // Sanitized dataSourceName.
+	// Sanitized dataSourceName.
+	poolName := cfg.ConnectionString
 	if poolName == "" {
 		poolName = driverName
 	}
+	registerDBMetrics(db, closerConn, &cfg, poolName)
+
+	return db, nil
+}
+
+// OpenDB opens a database using the provided driver.Connector. The returned
+// database uses a traced driver for all connections.
+//
+// Use this function instead of [Open] when the database needs to be set up
+// with a connector, for example to use driver specific options. The connector
+// does not provide a data source name, so the attributes that describe the
+// database are not derived from instrumentation registered for a driver.
+// Provide them with [WithConnectionConfig]. If it is not used, the spans
+// are only attributed with the generic SQL database system.
+//
+// If the connector implements [io.Closer], it is closed when the returned
+// database is closed.
+func OpenDB(c driver.Connector, opts ...Option) *sql.DB {
+	cfg := newConfig(opts...)
+
+	d := &otelDriver{driver: c.Driver(), config: cfg}
+	closerConn := newCloserConnector(newConnector(c, d), nil)
+	db := sql.OpenDB(closerConn)
+
+	poolName := cfg.ConnectionString
+	if poolName == "" {
+		poolName = cfg.DBName
+	}
+	if poolName == "" {
+		poolName = cfg.DBSystemName
+	}
+	if poolName == "" {
+		poolName = DBSystemOtherSQL.Attribute().Value.AsString()
+	}
+	registerDBMetrics(db, closerConn, &cfg, poolName)
+
+	return db
+}
+
+// registerDBMetrics starts the asynchronous metrics collection for db and
+// makes sure it is stopped when db is closed.
+func registerDBMetrics(db *sql.DB, c *closerConnector, cfg *config, poolName string) {
 	reg, err := registerMetrics(db, cfg.ResolveMeter(), poolName)
 	if err != nil {
 		// Report problems with metrics rather than failing.
@@ -118,10 +159,8 @@ func Open(driverName, dataSourceName string, opts ...Option) (*sql.DB, error) {
 	}
 	if reg != nil {
 		// Unregister the metrics collection callback when the db is closed.
-		closerConn.SetMetricsRegistration(reg)
+		c.SetMetricsRegistration(reg)
 	}
-
-	return db, nil
 }
 
 // dsnConnector wraps a driver to be used as a DriverContext.
@@ -160,8 +199,10 @@ func (c *closerConnector) Close() error {
 		}
 	}
 
-	if err := c.initDB.Close(); err != nil {
-		return err
+	if c.initDB != nil {
+		if err := c.initDB.Close(); err != nil {
+			return err
+		}
 	}
 	if closer, ok := c.Connector.(io.Closer); ok {
 		// This may call the same underlying Connector's close method twice,

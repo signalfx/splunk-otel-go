@@ -33,6 +33,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 > is influenced by untrusted input. Prefer finite limits appropriate for your
 > workload.
 
+### Added
+
+- Add `OpenDB` to
+  `github.com/signalfx/splunk-otel-go/instrumentation/database/sql/splunksql`
+  to instrument a database that is opened from a `driver.Connector`, and
+  `WithConnectionConfig` to describe the database it connects to.
+  ([#106](https://github.com/signalfx/splunk-otel-go/issues/106))
+- Add `OpenDB` to
+  `github.com/signalfx/splunk-otel-go/instrumentation/github.com/jackc/pgx/v5/splunkpgx`
+  as the instrumented equivalent of `stdlib.OpenDB`, so driver options like
+  `stdlib.OptionAfterConnect` can be used.
+  ([#106](https://github.com/signalfx/splunk-otel-go/issues/106))
+
 ### Changed
 
 - Align span collection count limits with OpenTelemetry defaults.

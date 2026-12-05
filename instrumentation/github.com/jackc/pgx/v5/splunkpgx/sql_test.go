@@ -15,13 +15,20 @@
 package splunkpgx_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 
-	"github.com/signalfx/splunk-otel-go/instrumentation/github.com/jackc/pgx/v5/splunkpgx"
-
+	pgx "github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/signalfx/splunk-otel-go/instrumentation/database/sql/splunksql"
+	"github.com/signalfx/splunk-otel-go/instrumentation/github.com/jackc/pgx/v5/splunkpgx"
 )
 
 func TestDSNParser(t *testing.T) {
@@ -71,6 +78,76 @@ func TestDSNParser(t *testing.T) {
 				assert.NoError(t, err)
 			}
 			assert.Equal(t, tc.connCfg, got)
+		})
+	}
+}
+
+func TestOpenDB(t *testing.T) {
+	tests := []struct {
+		name     string
+		prepare  func(*pgx.ConnConfig)
+		wantPool string
+	}{
+		{
+			name:     "url",
+			wantPool: "postgres://user@localhost:8080/testdb",
+		},
+		{
+			name: "no connection string",
+			prepare: func(c *pgx.ConnConfig) {
+				// Mimic a configuration that was not created with
+				// pgx.ParseConfig.
+				*c = pgx.ConnConfig{Config: c.Config}
+			},
+			wantPool: "user=user host=localhost port=8080 dbname=testdb",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := pgx.ParseConfig("postgres://user:password@localhost:8080/testdb")
+			require.NoError(t, err)
+			if tc.prepare != nil {
+				tc.prepare(cfg)
+			}
+
+			ctx := context.Background()
+			reader := metric.NewManualReader()
+			mp := metric.NewMeterProvider(metric.WithReader(reader))
+			defer func() { assert.NoError(t, mp.Shutdown(ctx)) }()
+
+			// Failing before the connection is made keeps the test
+			// independent of a running database and shows that the pgx
+			// options reach the connector.
+			errBeforeConnect := errors.New("before connect")
+			db := splunkpgx.OpenDB(
+				*cfg,
+				[]stdlib.OptionOpenDB{
+					stdlib.OptionBeforeConnect(func(context.Context, *pgx.ConnConfig) error {
+						return errBeforeConnect
+					}),
+				},
+				splunksql.WithMeterProvider(mp),
+			)
+			defer func() { assert.NoError(t, db.Close()) }()
+			require.ErrorIs(t, db.PingContext(ctx), errBeforeConnect)
+
+			var rm metricdata.ResourceMetrics
+			require.NoError(t, reader.Collect(ctx, &rm))
+			require.Len(t, rm.ScopeMetrics, 1)
+			var checked int
+			for _, m := range rm.ScopeMetrics[0].Metrics {
+				if m.Name != "db.client.connections.max" {
+					continue
+				}
+				sum, ok := m.Data.(metricdata.Sum[int64])
+				require.True(t, ok)
+				require.Len(t, sum.DataPoints, 1)
+				// The pool name is the sanitized connection string, so it
+				// shows how the connection was described.
+				assert.Equal(t, attribute.NewSet(attribute.String("pool.name", tc.wantPool)), sum.DataPoints[0].Attributes)
+				checked++
+			}
+			assert.Equal(t, 1, checked)
 		})
 	}
 }

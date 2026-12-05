@@ -25,6 +25,8 @@ import (
 	"testing"
 	"time"
 
+	pgx "github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/moby/moby/api/types/network"
 	"github.com/ory/dockertest/v4"
 	"github.com/stretchr/testify/assert"
@@ -34,7 +36,7 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.17.0"
 
 	"github.com/signalfx/splunk-otel-go/instrumentation/database/sql/splunksql"
-	_ "github.com/signalfx/splunk-otel-go/instrumentation/github.com/jackc/pgx/v5/splunkpgx"
+	"github.com/signalfx/splunk-otel-go/instrumentation/github.com/jackc/pgx/v5/splunkpgx"
 )
 
 const (
@@ -154,6 +156,43 @@ func TestContextSpans(t *testing.T) {
 	for _, span := range sr.Ended() {
 		// Each span should to be a child of the parent span.
 		assert.Equal(t, parent.SpanContext().TraceID(), span.SpanContext().TraceID())
+		assertSpanBaseAttrs(t, span)
+	}
+}
+
+func TestOpenDBSpans(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping running heavy integration test in short mode.")
+	}
+
+	cfg, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+
+	sr := tracetest.NewSpanRecorder()
+	tp := trace.NewTracerProvider(trace.WithSpanProcessor(sr))
+	defer func() { assert.NoError(t, tp.Shutdown(context.Background())) }()
+
+	// The reason to use OpenDB: driver options that cannot be set with a
+	// data source name.
+	db := splunkpgx.OpenDB(
+		*cfg,
+		[]stdlib.OptionOpenDB{
+			stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) error {
+				_, err := conn.Exec(ctx, "SET application_name = 'opendb-test'")
+				return err
+			}),
+		},
+		splunksql.WithTracerProvider(tp),
+	)
+	defer func() { assert.NoError(t, db.Close()) }()
+
+	var name string
+	require.NoError(t, db.QueryRow("SHOW application_name").Scan(&name))
+	assert.Equal(t, "opendb-test", name)
+
+	spans := sr.Ended()
+	require.NotEmpty(t, spans)
+	for _, span := range spans {
 		assertSpanBaseAttrs(t, span)
 	}
 }
