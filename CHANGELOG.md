@@ -45,6 +45,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `github.com/signalfx/splunk-otel-go/instrumentation/github.com/jinzhu/gorm/splunkgorm`.
   Call `splunkgorm.Open` again to retry.
   ([#5077](https://github.com/signalfx/splunk-otel-go/pull/5077))
+- Return the error from the wrapped producer instead of panicking when
+  `Produce` is called with a nil message or a message without a topic in
+  `github.com/signalfx/splunk-otel-go/instrumentation/github.com/confluentinc/confluent-kafka-go/v2/kafka/splunkkafka`.
+  ([#5076](https://github.com/signalfx/splunk-otel-go/pull/5076))
 - Stop recording `driver.ErrSkip` as an error in connection execution and query
   spans in
   `github.com/signalfx/splunk-otel-go/instrumentation/database/sql/splunksql`.
