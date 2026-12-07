@@ -574,7 +574,6 @@ func TestRuntimeMetrics(t *testing.T) {
 	coll.Start(t)
 	t.Setenv("OTEL_METRICS_EXPORTER", "otlp")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+coll.Endpoint)
-	t.Setenv("OTEL_GO_X_DEPRECATED_RUNTIME_METRICS", "true")
 
 	sdk, err := distroRun(t)
 	require.NoError(t, err)
@@ -583,8 +582,8 @@ func TestRuntimeMetrics(t *testing.T) {
 	require.NoError(t, sdk.Shutdown(context.Background()))
 
 	got := coll.ExportedMetrics()
-	assertHasMetric(t, got, "runtime.uptime")        // Deprectated metric.
-	assertHasMetric(t, got, "go.memory.allocations") // New metric.
+	assertHasMetric(t, got, "go.memory.allocations")
+	assertHasMetric(t, got, "go.goroutine.count")
 }
 
 func TestMetricsResource(t *testing.T) {
