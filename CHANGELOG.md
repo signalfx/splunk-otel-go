@@ -75,6 +75,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   execute or query directly.
   ([#5019](https://github.com/signalfx/splunk-otel-go/pull/5019))
 
+### Removed
+
+- Remove deprecated Go runtime metrics, including `runtime.uptime`, with the
+  OpenTelemetry runtime instrumentation update. Use the `go.*` metrics instead;
+  `OTEL_GO_X_DEPRECATED_RUNTIME_METRICS` no longer enables the old metrics.
+  ([#5107](https://github.com/signalfx/splunk-otel-go/pull/5107))
+
 ## [1.36.0] - 2026-10-07
 
 This release upgrades [OpenTelemetry Go to v1.47.0/v0.69.0/v0.23.0/v0.1.0][otel-v1.47.0]
