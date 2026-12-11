@@ -14,6 +14,7 @@ This release upgrades [OpenTelemetry Go to v1.48.0/v0.70.0/v0.24.0/v0.1.1][otel-
 and [OpenTelemetry Go Contrib to v1.48.0/v2.7.0/v0.73.0/v0.39.0/v0.28.0/v0.21.1/v0.17.1/v0.20.0][contrib-v1.48.0].
 
 The release requires at least [Go 1.26].
+The Kafka v2 instrumentation requires Go 1.26.10 or later.
 
 > [!WARNING]
 > This release changes the default span collection count limits from unlimited
