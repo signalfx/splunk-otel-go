@@ -1177,6 +1177,7 @@ func (g *testIDGenerator) NewIDs(_ context.Context) (otelt.TraceID, otelt.SpanID
 }
 
 func TestRunTracesExporterDefaultNoneRealm(t *testing.T) {
+	clearOTLPEnv(t)
 	// A none realm means no realm, the local collector is still used.
 	coll := &collector{Endpoint: "localhost:4317"}
 	coll.Start(t)
@@ -1190,6 +1191,7 @@ func TestRunTracesExporterDefaultNoneRealm(t *testing.T) {
 }
 
 func TestRunMetricsExporterDefaultNoneRealm(t *testing.T) {
+	clearOTLPEnv(t)
 	// A none realm means no realm, the local collector is still used.
 	coll := &collector{Endpoint: "localhost:4317"}
 	coll.Start(t)
@@ -1244,6 +1246,8 @@ func startDefaultHTTPCollector(t *testing.T, tlsConf *tls.Config) <-chan *http.R
 	reqCh, hFunc := reqHander()
 	srv := httptest.NewUnstartedServer(hFunc)
 	t.Cleanup(srv.Close)
+	// Close the listener opened by the test server, it is replaced below.
+	require.NoError(t, srv.Listener.Close())
 	ln, err := net.Listen("tcp", "localhost:4318")
 	require.NoError(t, err)
 	srv.Listener = ln
@@ -1271,7 +1275,11 @@ func TestRunDefaultCollectorTLS(t *testing.T) {
 		desc string
 		set  func(*testing.T)
 	}{
-		{"unset SPLUNK_REALM", func(*testing.T) {}},
+		{"unset SPLUNK_REALM", func(t *testing.T) {
+			// Restore the value after the test, then really unset it.
+			t.Setenv("SPLUNK_REALM", "")
+			require.NoError(t, os.Unsetenv("SPLUNK_REALM"))
+		}},
 		{"none SPLUNK_REALM", func(t *testing.T) { t.Setenv("SPLUNK_REALM", "none") }},
 		{"empty SPLUNK_REALM", func(t *testing.T) { t.Setenv("SPLUNK_REALM", "") }},
 	}
@@ -1288,6 +1296,7 @@ func TestRunDefaultCollectorTLS(t *testing.T) {
 
 					name := protocol + "/" + realm.desc + "/" + sig + "/" + env.desc
 					t.Run(name, func(t *testing.T) {
+						clearOTLPEnv(t)
 						serverConf, caPath := localhostCA(t)
 						realm.set(t)
 						t.Setenv(env.key, caPath)
@@ -1329,4 +1338,73 @@ func TestRunDefaultCollectorTLS(t *testing.T) {
 			}
 		}
 	}
+}
+
+// clearOTLPEnv clears the OTLP settings that decide the exporter transport so
+// the tests do not depend on the environment they run in.
+func clearOTLPEnv(t *testing.T) {
+	t.Helper()
+	for _, sig := range []string{"", "TRACES_", "METRICS_", "LOGS_"} {
+		for _, name := range []string{"ENDPOINT", "INSECURE", "CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY", "PROTOCOL"} {
+			t.Setenv("OTEL_EXPORTER_OTLP_"+sig+name, "")
+			require.NoError(t, os.Unsetenv("OTEL_EXPORTER_OTLP_"+sig+name))
+		}
+	}
+}
+
+func TestRunDefaultCollectorGeneralInsecureSignalCA(t *testing.T) {
+	// A signal specific CA keeps priority over a general insecure setting at
+	// the default endpoint, the exporter resolves the credentials.
+	for _, sig := range []string{signalTraces, "metrics"} {
+		t.Run(sig, func(t *testing.T) {
+			clearOTLPEnv(t)
+			serverConf, caPath := localhostCA(t)
+			coll := &collector{Endpoint: "localhost:4317", TLS: true, TLSConfig: serverConf}
+			coll.Start(t)
+			t.Setenv("SPLUNK_REALM", "none")
+			t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "true")
+			if sig == signalTraces {
+				t.Setenv("OTEL_TRACES_EXPORTER", "")
+				t.Setenv("OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE", caPath)
+				emitSpan(t)
+				assertHasSpan(t, coll.ExportedSpans())
+				return
+			}
+			t.Setenv("OTEL_METRICS_EXPORTER", "")
+			t.Setenv("OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE", caPath)
+			emitMetric(t)
+			assertHasMetric(t, coll.ExportedMetrics(), metricName)
+		})
+	}
+}
+
+func TestRunDefaultLogsCollectorStaysPlaintext(t *testing.T) {
+	// A shared CA and an explicit TLS traces endpoint must not move the
+	// default logs collector to TLS.
+	clearOTLPEnv(t)
+	serverConf, caPath := localhostCA(t)
+	tracesColl := &collector{Endpoint: "localhost:0", TLS: true, TLSConfig: serverConf}
+	tracesColl.Start(t)
+	logsColl := &collector{Endpoint: "localhost:4317"}
+	logsColl.Start(t)
+
+	t.Setenv("SPLUNK_REALM", "none")
+	t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", caPath)
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://"+tracesColl.Endpoint)
+	t.Setenv("OTEL_TRACES_EXPORTER", "")
+	t.Setenv("OTEL_METRICS_EXPORTER", "none")
+	t.Setenv("OTEL_LOGS_EXPORTER", "")
+
+	sdk, err := distroRun(t)
+	require.NoError(t, err)
+	ctx := context.Background()
+	_, span := otel.Tracer(t.Name()).Start(ctx, spanName)
+	span.End()
+	var record log.Record
+	record.SetBody(attribute.StringValue(logBody))
+	otel.GetLoggerProvider().Logger(t.Name()).Emit(ctx, record)
+	require.NoError(t, sdk.Shutdown(ctx))
+
+	assertHasSpan(t, tracesColl.ExportedSpans())
+	assertHasLog(t, logsColl.ExportedLogs())
 }
