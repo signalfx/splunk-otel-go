@@ -8,7 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-## [1.37.0] - 2026-12-11
+## [1.37.0] - 2026-12-14
 
 This release upgrades [OpenTelemetry Go to v1.48.0/v0.70.0/v0.24.0/v0.1.1][otel-v1.48.0]
 and [OpenTelemetry Go Contrib to v1.48.0/v2.7.0/v0.73.0/v0.39.0/v0.28.0/v0.21.1/v0.17.1/v0.20.0][contrib-v1.48.0].
