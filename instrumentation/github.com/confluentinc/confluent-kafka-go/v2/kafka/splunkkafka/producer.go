@@ -138,13 +138,15 @@ func (p *Producer) Produce(msg *kafka.Message, deliveryChan chan kafka.Event) er
 	err := p.Producer.Produce(msg, deliveryChan)
 	if err != nil {
 		// The message was not enqueued, so no delivery report will be
-		// sent. Finish the span here so it is ended before Produce returns.
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		span.End()
+		// sent. Release the reserved slot first: with a synchronous span
+		// processor, ending the span runs user callbacks that may call
+		// Close, which waits on the wait group.
 		if orig != nil {
 			p.waitGroup.Done()
 		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		span.End()
 		return err
 	}
 
