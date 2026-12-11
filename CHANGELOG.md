@@ -84,10 +84,12 @@ The release requires at least [Go 1.26].
 
 ### Removed
 
-- Remove deprecated Go runtime metrics, including `runtime.uptime`, with the
-  OpenTelemetry runtime instrumentation update. Use the `go.*` metrics instead;
-  `OTEL_GO_X_DEPRECATED_RUNTIME_METRICS` no longer enables the old metrics.
-  ([#5107](https://github.com/signalfx/splunk-otel-go/pull/5107))
+- Remove deprecated Go runtime metrics, including `runtime.uptime`, and the
+  `OTEL_GO_X_DEPRECATED_RUNTIME_METRICS` environment variable. Update dashboards
+  and detectors to use the `go.*` runtime metrics. For example, replace
+  `process.runtime.go.goroutines` with `go.goroutine.count`.
+  [OpenTelemetry runtime metrics][otel-runtime-v0.73.0] ·
+  [#5107](https://github.com/signalfx/splunk-otel-go/pull/5107)
 
 ## [1.36.0] - 2026-10-07
 
@@ -1059,6 +1061,7 @@ an impedance mismatch with this duplicate batching.
 
 [contrib-v1.47.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.47.0
 [contrib-v1.48.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.48.0
+[otel-runtime-v0.73.0]: https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/runtime@v0.73.0#Start
 [contrib-v1.46.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.46.0
 [contrib-v1.45.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.45.0
 [contrib-v1.44.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.44.0
