@@ -87,9 +87,9 @@ The release requires at least [Go 1.26].
 - Remove deprecated Go runtime metrics, including `runtime.uptime`, and the
   `OTEL_GO_X_DEPRECATED_RUNTIME_METRICS` environment variable. Update dashboards
   and detectors to use the `go.*` runtime metrics. For example, replace
-  `process.runtime.go.goroutines` with `go.goroutine.count`.
-  [OpenTelemetry runtime metrics][otel-runtime-v0.73.0] ·
-  [#5107](https://github.com/signalfx/splunk-otel-go/pull/5107)
+  `process.runtime.go.goroutines` with `go.goroutine.count`. See
+  [OpenTelemetry runtime metrics][otel-runtime-v0.73.0] for more information.
+  ([#5107](https://github.com/signalfx/splunk-otel-go/pull/5107))
 
 ## [1.36.0] - 2026-10-07
 
