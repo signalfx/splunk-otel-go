@@ -18,5 +18,5 @@ package splunkkafka
 
 // Version returns the version of splunkkafka.
 func Version() string {
-	return "1.36.0"
+	return "1.37.0"
 }
