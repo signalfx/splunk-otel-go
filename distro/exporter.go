@@ -81,7 +81,8 @@ func newOTLPTracesExporter(l logr.Logger, c *exporterConfig) (trace.SpanExporter
 	if c.accessToken != "" {
 		headers["X-Sf-Token"] = c.accessToken
 	}
-	isLocalCollector := noneEnvVarSet(otelExporterOTLPEndpointKey, otelExporterOTLPTracesEndpointKey, splunkRealmKey)
+	isLocalCollector := noneEnvVarSet(otelExporterOTLPEndpointKey, otelExporterOTLPTracesEndpointKey) &&
+		!realmSet() && !otlpTransportConfigured("TRACES")
 	protocol := otlpProtocol(l, otelTracesExporterOTLPProtocolKey)
 
 	if protocol == otlpProtocolHTTPProtobuf {
@@ -249,7 +250,8 @@ func newOTLPMetricsExporter(l logr.Logger, c *exporterConfig) (metric.Exporter, 
 	if c.accessToken != "" {
 		headers["X-Sf-Token"] = c.accessToken
 	}
-	isLocalCollector := noneEnvVarSet(otelExporterOTLPEndpointKey, otelExporterOTLPMetricsEndpointKey, splunkRealmKey)
+	isLocalCollector := noneEnvVarSet(otelExporterOTLPEndpointKey, otelExporterOTLPMetricsEndpointKey) &&
+		!realmSet() && !otlpTransportConfigured("METRICS")
 	protocol := otlpProtocol(l, otelMetricsExporterOTLPProtocolKey)
 
 	if protocol == otlpProtocolHTTPProtobuf {
@@ -362,6 +364,29 @@ func noneEnvVarSet(envs ...string) bool {
 		}
 	}
 	return true
+}
+
+// otlpTransportConfigured reports whether the environment explicitly
+// configures the transport security of the OTLP exporter of the signal
+// (TRACES or METRICS), at the general or the signal level. When it does, the
+// exporter resolves the credentials itself and the plaintext default for the
+// local collector is not applied.
+func otlpTransportConfigured(signal string) bool {
+	for _, prefix := range []string{"OTEL_EXPORTER_OTLP_", "OTEL_EXPORTER_OTLP_" + signal + "_"} {
+		for _, name := range []string{"INSECURE", "CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY"} {
+			if strings.TrimSpace(os.Getenv(prefix+name)) != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// realmSet reports whether SPLUNK_REALM names a realm. An empty value or none
+// means no realm, so the default local collector endpoint is used.
+func realmSet() bool {
+	realm, ok := os.LookupEnv(splunkRealmKey)
+	return ok && notNone(realm)
 }
 
 // notNone returns if s is not empty or set to none.
