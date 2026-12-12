@@ -31,6 +31,7 @@ const (
 	invalidRealm    = "not-a-valid-realm"
 	fakeEndpoint    = "some non-zero value"
 	invalidProtocol = "invalid-protocol"
+	caFile          = "ca.pem"
 )
 
 func TestOTLPTracesEndpoint(t *testing.T) {
@@ -258,9 +259,9 @@ func TestOTLPTransportConfigured(t *testing.T) {
 		want bool
 	}{
 		{"default", nil, false},
-		{"general certificate", map[string]string{"OTEL_EXPORTER_OTLP_CERTIFICATE": "ca.pem"}, true},
-		{"signal certificate", map[string]string{"OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE": "ca.pem"}, true},
-		{"other signal certificate", map[string]string{"OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE": "ca.pem"}, false},
+		{"general certificate", map[string]string{"OTEL_EXPORTER_OTLP_CERTIFICATE": caFile}, true},
+		{"signal certificate", map[string]string{"OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE": caFile}, true},
+		{"other signal certificate", map[string]string{"OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE": caFile}, false},
 		{"blank certificate", map[string]string{"OTEL_EXPORTER_OTLP_CERTIFICATE": " "}, false},
 		{"general client certificate", map[string]string{"OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE": "c.pem"}, true},
 		{"signal client key", map[string]string{"OTEL_EXPORTER_OTLP_TRACES_CLIENT_KEY": "k.pem"}, true},

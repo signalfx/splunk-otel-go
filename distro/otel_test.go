@@ -1268,7 +1268,10 @@ var tlsCollectorEnvs = []struct {
 	{"metrics certificate", "OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE"},
 }
 
-const signalTraces = "traces"
+const (
+	signalTraces  = "traces"
+	signalMetrics = "metrics"
+)
 
 func TestRunDefaultCollectorTLS(t *testing.T) {
 	realms := []struct {
@@ -1286,11 +1289,11 @@ func TestRunDefaultCollectorTLS(t *testing.T) {
 
 	for _, protocol := range []string{"grpc", "http/protobuf"} {
 		for _, realm := range realms {
-			for _, sig := range []string{signalTraces, "metrics"} {
+			for _, sig := range []string{signalTraces, signalMetrics} {
 				for _, env := range tlsCollectorEnvs {
 					// Skip the certificate variable of the other signal.
 					if (sig == signalTraces && env.key == "OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE") ||
-						(sig == "metrics" && env.key == "OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE") {
+						(sig == signalMetrics && env.key == "OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE") {
 						continue
 					}
 
@@ -1355,7 +1358,7 @@ func clearOTLPEnv(t *testing.T) {
 func TestRunDefaultCollectorGeneralInsecureSignalCA(t *testing.T) {
 	// A signal specific CA keeps priority over a general insecure setting at
 	// the default endpoint, the exporter resolves the credentials.
-	for _, sig := range []string{signalTraces, "metrics"} {
+	for _, sig := range []string{signalTraces, signalMetrics} {
 		t.Run(sig, func(t *testing.T) {
 			clearOTLPEnv(t)
 			serverConf, caPath := localhostCA(t)
