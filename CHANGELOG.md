@@ -46,6 +46,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   collector for traces and metrics. Their plaintext default applies when no
   explicit transport security settings are configured. Logs honor signal-specific
   transport settings and an explicit shared TLS choice at the default endpoint.
+  OTLP/HTTP logs also use shared TLS credentials at that endpoint.
   ([#5128](https://github.com/signalfx/splunk-otel-go/pull/5128))
 - Close the traced database pool and return `nil` with the original error
   when the initial ping fails in

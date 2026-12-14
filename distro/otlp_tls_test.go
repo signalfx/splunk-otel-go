@@ -63,28 +63,37 @@ func TestRunOTLPDefaultTLS(t *testing.T) {
 }
 
 func TestRunOTLPDefaultLogsTLS(t *testing.T) {
+	const (
+		logsCAKey   = testOTLPEnvPrefix + "LOGS_CERTIFICATE"
+		sharedCAKey = testOTLPEnvPrefix + "CERTIFICATE"
+	)
 	tlsConfig, caPath := localhostCollectorTLS(t)
 	tests := []struct {
-		name          string
-		emptyEndpoint bool
-		sharedTLS     bool
+		name           string
+		caKey          string
+		sharedInsecure string
+		protocol       string
+		emptyEndpoint  bool
 	}{
-		{name: "unset endpoint with logs CA"},
-		{name: "empty endpoint with logs CA", emptyEndpoint: true},
-		{name: "unset endpoint with shared TLS settings", sharedTLS: true},
-		{name: "empty endpoint with shared TLS settings", emptyEndpoint: true, sharedTLS: true},
+		{name: "unset endpoint with logs CA", caKey: logsCAKey},
+		{name: "empty endpoint with logs CA", caKey: logsCAKey, emptyEndpoint: true},
+		{name: "unset endpoint with shared TLS settings", caKey: sharedCAKey, sharedInsecure: "false"},
+		{name: "empty endpoint with shared TLS settings", caKey: sharedCAKey, sharedInsecure: "false", emptyEndpoint: true},
+		{name: "unset endpoint with shared CA only", caKey: sharedCAKey, protocol: testOTLPHTTPProtocol},
+		{name: "empty endpoint with shared CA only", caKey: sharedCAKey, protocol: testOTLPHTTPProtocol, emptyEndpoint: true},
 	}
 	for _, protocol := range []string{testOTLPGRPCProtocol, testOTLPHTTPProtocol} {
 		for _, tc := range tests {
+			if tc.protocol != "" && tc.protocol != protocol {
+				continue
+			}
 			t.Run(protocol+"/"+tc.name, func(t *testing.T) {
 				clearOTLPTransportEnv(t)
 				t.Setenv("OTEL_LOGS_EXPORTER", "")
 				t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", protocol)
-				if tc.sharedTLS {
-					t.Setenv(testOTLPEnvPrefix+"INSECURE", "false")
-					t.Setenv(testOTLPEnvPrefix+"CERTIFICATE", caPath)
-				} else {
-					t.Setenv("OTEL_EXPORTER_OTLP_LOGS_CERTIFICATE", caPath)
+				t.Setenv(tc.caKey, caPath)
+				if tc.sharedInsecure != "" {
+					t.Setenv(testOTLPEnvPrefix+"INSECURE", tc.sharedInsecure)
 				}
 				if tc.emptyEndpoint {
 					t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")

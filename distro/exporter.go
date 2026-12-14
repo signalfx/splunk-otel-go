@@ -342,8 +342,14 @@ func usePlaintextLogsCollector(protocol string) bool {
 		return true
 	}
 
-	// A shared CA alone can serve another signal. A shared INSECURE=false
-	// explicitly requests TLS for logs without a signal-specific override.
+	// The HTTP exporter rejects plaintext alongside TLS credentials. Let it
+	// resolve shared credentials before applying a plaintext default.
+	if protocol == otlpProtocolHTTPProtobuf && otlpTLSFilesConfiguredForPrefix(otlpEnvPrefix) {
+		return false
+	}
+
+	// A shared CA alone can serve another signal when logs use gRPC.
+	// A shared INSECURE=false opts logs into TLS.
 	return !otlpTransportConfiguredForPrefix(logsPrefix) &&
 		strings.ToLower(os.Getenv(otlpEnvPrefix+"INSECURE")) != "false"
 }
@@ -356,11 +362,14 @@ func otlpTransportConfigured(signal string) bool {
 }
 
 func otlpTransportConfiguredForPrefix(prefix string) bool {
+	return strings.TrimSpace(os.Getenv(prefix+"INSECURE")) != "" || otlpTLSFilesConfiguredForPrefix(prefix)
+}
+
+func otlpTLSFilesConfiguredForPrefix(prefix string) bool {
 	configured := func(setting string) bool {
 		return strings.TrimSpace(os.Getenv(prefix+setting)) != ""
 	}
-	return configured("INSECURE") || configured("CERTIFICATE") ||
-		(configured("CLIENT_CERTIFICATE") && configured("CLIENT_KEY"))
+	return configured("CERTIFICATE") || (configured("CLIENT_CERTIFICATE") && configured("CLIENT_KEY"))
 }
 
 // notNone returns if s is not empty or set to none.
