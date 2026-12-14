@@ -31,48 +31,49 @@ const (
 	invalidProtocol = "invalid-protocol"
 )
 
-func TestOTLPTracesEndpoint(t *testing.T) {
-	t.Run("default", func(t *testing.T) {
-		assert.Equal(t, "", otlpRealmTracesEndpoint())
-	})
+func TestOTLPRealmEndpoint(t *testing.T) {
+	const (
+		realm          = "us0"
+		realmEndpoint  = "ingest.us0.observability.splunkcloud.com"
+		customEndpoint = "https://collector.example.com:4318"
+	)
+	tests := []struct {
+		name           string
+		realm          string
+		commonEndpoint string
+		signalEndpoint string
+		otherEndpoint  string
+		wantEndpoint   string
+		wantLocal      bool
+	}{
+		{name: "empty realm", wantLocal: true},
+		{name: "none realm", realm: noneRealm, wantLocal: true},
+		{name: "realm with empty endpoint variables", realm: realm, wantEndpoint: realmEndpoint},
+		{name: "common overrides realm with empty signal endpoint", realm: realm, commonEndpoint: customEndpoint},
+		{name: "signal overrides realm with empty common endpoint", realm: realm, signalEndpoint: customEndpoint},
+		{name: "endpoint for another signal leaves realm in effect", realm: realm, otherEndpoint: customEndpoint, wantEndpoint: realmEndpoint},
+	}
+	for _, signal := range []struct {
+		name             string
+		endpointKey      string
+		otherEndpointKey string
+	}{
+		{"traces", otelExporterOTLPTracesEndpointKey, otelExporterOTLPMetricsEndpointKey},
+		{"metrics", otelExporterOTLPMetricsEndpointKey, otelExporterOTLPTracesEndpointKey},
+	} {
+		for _, tt := range tests {
+			t.Run(signal.name+"/"+tt.name, func(t *testing.T) {
+				t.Setenv(splunkRealmKey, tt.realm)
+				t.Setenv(otelExporterOTLPEndpointKey, tt.commonEndpoint)
+				t.Setenv(signal.endpointKey, tt.signalEndpoint)
+				t.Setenv(signal.otherEndpointKey, tt.otherEndpoint)
 
-	t.Run("none realm", func(t *testing.T) {
-		t.Setenv(splunkRealmKey, noneRealm)
-
-		assert.Equal(t, "", otlpRealmTracesEndpoint())
-	})
-
-	t.Run("realm", func(t *testing.T) {
-		t.Setenv(splunkRealmKey, invalidRealm)
-
-		want := fmt.Sprintf(otlpRealmTracesEndpointFormat, invalidRealm)
-		assert.Equal(t, want, otlpRealmTracesEndpoint())
-	})
-
-	t.Run(otelExporterOTLPEndpointKey, func(t *testing.T) {
-		t.Setenv(splunkRealmKey, invalidRealm)
-		t.Setenv(otelExporterOTLPEndpointKey, fakeEndpoint)
-
-		// SPLUNK_REALM is set, make sure it does not take precedence.
-		assert.Equal(t, "", otlpRealmTracesEndpoint())
-	})
-
-	t.Run(otelExporterOTLPTracesEndpointKey, func(t *testing.T) {
-		t.Setenv(splunkRealmKey, invalidRealm)
-		t.Setenv(otelExporterOTLPTracesEndpointKey, "some non-zero value")
-
-		// SPLUNK_REALM is set, make sure it does not take precedence.
-		assert.Equal(t, "", otlpRealmTracesEndpoint())
-	})
-
-	t.Run(otelExporterOTLPMetricsEndpointKey, func(t *testing.T) {
-		t.Setenv(splunkRealmKey, invalidRealm)
-		t.Setenv(otelExporterOTLPMetricsEndpointKey, "some non-zero value")
-
-		// OTEL_EXPORTER_OTLP_METRICS_ENDPOINT is ignored for traces exporter.
-		want := fmt.Sprintf(otlpRealmTracesEndpointFormat, invalidRealm)
-		assert.Equal(t, want, otlpRealmTracesEndpoint())
-	})
+				endpoint, local := otlpRealmEndpoint(signal.endpointKey)
+				assert.Equal(t, tt.wantEndpoint, endpoint)
+				assert.Equal(t, tt.wantLocal, local)
+			})
+		}
+	}
 }
 
 func TestOTLPProtocol(t *testing.T) {
@@ -175,50 +176,6 @@ func TestOTLPProtocol(t *testing.T) {
 
 		assert.Equal(t, otlpProtocolGRPC, got)
 		assert.Empty(t, buf.String())
-	})
-}
-
-func TestOTLPMetricsEndpoint(t *testing.T) {
-	t.Run("default", func(t *testing.T) {
-		assert.Equal(t, "", otlpRealmMetricsEndpoint())
-	})
-
-	t.Run("none realm", func(t *testing.T) {
-		t.Setenv(splunkRealmKey, noneRealm)
-
-		assert.Equal(t, "", otlpRealmMetricsEndpoint())
-	})
-
-	t.Run("realm", func(t *testing.T) {
-		t.Setenv(splunkRealmKey, invalidRealm)
-
-		want := fmt.Sprintf(otlpRealmMetricsEndpointFormat, invalidRealm)
-		assert.Equal(t, want, otlpRealmMetricsEndpoint())
-	})
-
-	t.Run(otelExporterOTLPEndpointKey, func(t *testing.T) {
-		t.Setenv(splunkRealmKey, invalidRealm)
-		t.Setenv(otelExporterOTLPEndpointKey, fakeEndpoint)
-
-		// SPLUNK_REALM is set, make sure it does not take precedence.
-		assert.Equal(t, "", otlpRealmMetricsEndpoint())
-	})
-
-	t.Run(otelExporterOTLPMetricsEndpointKey, func(t *testing.T) {
-		t.Setenv(splunkRealmKey, invalidRealm)
-		t.Setenv(otelExporterOTLPMetricsEndpointKey, "some non-zero value")
-
-		// SPLUNK_REALM is set, make sure it does not take precedence.
-		assert.Equal(t, "", otlpRealmMetricsEndpoint())
-	})
-
-	t.Run(otelExporterOTLPTracesEndpointKey, func(t *testing.T) {
-		t.Setenv(splunkRealmKey, invalidRealm)
-		t.Setenv(otelExporterOTLPTracesEndpointKey, "some non-zero value")
-
-		// OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is ignored for metrics exporter.
-		want := fmt.Sprintf(otlpRealmMetricsEndpointFormat, invalidRealm)
-		assert.Equal(t, want, otlpRealmMetricsEndpoint())
 	})
 }
 

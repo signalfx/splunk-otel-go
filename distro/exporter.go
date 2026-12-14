@@ -64,7 +64,7 @@ func tracesExporter(l logr.Logger) traceExporterFunc {
 func newOTLPTracesExporter(l logr.Logger, c *exporterConfig) (trace.SpanExporter, error) {
 	ctx := context.Background()
 
-	splunkEndpoint := otlpRealmTracesEndpoint()
+	splunkEndpoint, isLocalCollector := otlpRealmEndpoint(otelExporterOTLPTracesEndpointKey)
 	if splunkEndpoint != "" {
 		// Direct ingest to Splunk Observabilty Cloud using HTTP/protobuf.
 		return otlptracehttp.New(
@@ -81,7 +81,7 @@ func newOTLPTracesExporter(l logr.Logger, c *exporterConfig) (trace.SpanExporter
 	if c.accessToken != "" {
 		headers["X-Sf-Token"] = c.accessToken
 	}
-	isLocalCollector := noneEnvVarSet(otelExporterOTLPEndpointKey, otelExporterOTLPTracesEndpointKey, splunkRealmKey)
+	usePlaintext := isLocalCollector && !otlpTransportConfigured("TRACES")
 	protocol := otlpProtocol(l, otelTracesExporterOTLPProtocolKey)
 
 	if protocol == otlpProtocolHTTPProtobuf {
@@ -93,7 +93,7 @@ func newOTLPTracesExporter(l logr.Logger, c *exporterConfig) (trace.SpanExporter
 
 		if c.TLSConfig != nil {
 			opts = append(opts, otlptracehttp.WithTLSClientConfig(c.TLSConfig))
-		} else if isLocalCollector {
+		} else if usePlaintext {
 			// Assume that the default endpoint (local collector) is non-TLS.
 			opts = append(opts, otlptracehttp.WithInsecure())
 		}
@@ -110,7 +110,7 @@ func newOTLPTracesExporter(l logr.Logger, c *exporterConfig) (trace.SpanExporter
 	if c.TLSConfig != nil {
 		tlsCreds := credentials.NewTLS(c.TLSConfig)
 		opts = append(opts, otlptracegrpc.WithTLSCredentials(tlsCreds))
-	} else if isLocalCollector {
+	} else if usePlaintext {
 		// Assume that the default endpoint (local collector) is non-TLS.
 		opts = append(opts, otlptracegrpc.WithTLSCredentials(insecure.NewCredentials()))
 	}
@@ -118,48 +118,16 @@ func newOTLPTracesExporter(l logr.Logger, c *exporterConfig) (trace.SpanExporter
 	return otlptracegrpc.New(ctx, opts...)
 }
 
-// otlpRealmTracesEndpoint returns the endpoint to use for the OTLP HTTP/protobuf traces exporter.
-func otlpRealmTracesEndpoint() string {
-	// Allow the exporter to interpret these environment variables directly.
-	envs := []string{otelExporterOTLPEndpointKey, otelExporterOTLPTracesEndpointKey}
-	for _, env := range envs {
-		if _, ok := os.LookupEnv(env); ok {
-			return ""
-		}
+// otlpRealmEndpoint selects the direct-ingest endpoint or the default local
+// collector for traces or metrics. The exporter resolves explicit endpoints.
+func otlpRealmEndpoint(signalEndpointKey string) (endpoint string, localCollector bool) {
+	if otlpEndpointConfigured(signalEndpointKey) {
+		return "", false
 	}
-
-	// Use the realm only if OTEL_EXPORTER_OTLP*_ENDPOINT are not defined.
-	// Also, be sure to communicate local is false so the default behavior of
-	// the OTLP HTTP/protobuf exporter (using the system CA for authentication and
-	// encryption) is used.
-	if realm, ok := os.LookupEnv(splunkRealmKey); ok && notNone(realm) {
-		return fmt.Sprintf(otlpRealmTracesEndpointFormat, realm)
+	if realm := os.Getenv(splunkRealmKey); notNone(realm) {
+		return fmt.Sprintf(otlpRealmEndpointFormat, realm), false
 	}
-
-	// The OTel default is the same as Splunk's (localhost:4317)
-	return ""
-}
-
-// otlpRealmMetricsEndpoint returns the endpoint to use for the OTLP HTTP/protobuf metrics exporter.
-func otlpRealmMetricsEndpoint() string {
-	// Allow the exporter to interpret these environment variables directly.
-	envs := []string{otelExporterOTLPEndpointKey, otelExporterOTLPMetricsEndpointKey}
-	for _, env := range envs {
-		if _, ok := os.LookupEnv(env); ok {
-			return ""
-		}
-	}
-
-	// Use the realm only if OTEL_EXPORTER_OTLP*_ENDPOINT are not defined.
-	// Also, be sure to communicate local is false so the default behavior of
-	// the OTLP HTTP/protobuf exporter (using the system CA for authentication and
-	// encryption) is used.
-	if realm, ok := os.LookupEnv(splunkRealmKey); ok && notNone(realm) {
-		return fmt.Sprintf(otlpRealmMetricsEndpointFormat, realm)
-	}
-
-	// The OTel default is the same as Splunk's (localhost:4317)
-	return ""
+	return "", true
 }
 
 func newJaegerThriftExporter(l logr.Logger, c *exporterConfig) (trace.SpanExporter, error) {
@@ -232,7 +200,7 @@ func metricsExporter(l logr.Logger) metricsExporterFunc {
 func newOTLPMetricsExporter(l logr.Logger, c *exporterConfig) (metric.Exporter, error) {
 	ctx := context.Background()
 
-	splunkEndpoint := otlpRealmMetricsEndpoint()
+	splunkEndpoint, isLocalCollector := otlpRealmEndpoint(otelExporterOTLPMetricsEndpointKey)
 	if splunkEndpoint != "" {
 		// Direct ingest to Splunk Observabilty Cloud using HTTP/protobuf.
 		return otlpmetrichttp.New(
@@ -249,7 +217,7 @@ func newOTLPMetricsExporter(l logr.Logger, c *exporterConfig) (metric.Exporter, 
 	if c.accessToken != "" {
 		headers["X-Sf-Token"] = c.accessToken
 	}
-	isLocalCollector := noneEnvVarSet(otelExporterOTLPEndpointKey, otelExporterOTLPMetricsEndpointKey, splunkRealmKey)
+	usePlaintext := isLocalCollector && !otlpTransportConfigured("METRICS")
 	protocol := otlpProtocol(l, otelMetricsExporterOTLPProtocolKey)
 
 	if protocol == otlpProtocolHTTPProtobuf {
@@ -261,7 +229,7 @@ func newOTLPMetricsExporter(l logr.Logger, c *exporterConfig) (metric.Exporter, 
 
 		if c.TLSConfig != nil {
 			opts = append(opts, otlpmetrichttp.WithTLSClientConfig(c.TLSConfig))
-		} else if isLocalCollector {
+		} else if usePlaintext {
 			// Assume that the default endpoint (local collector) is non-TLS.
 			opts = append(opts, otlpmetrichttp.WithInsecure())
 		}
@@ -278,7 +246,7 @@ func newOTLPMetricsExporter(l logr.Logger, c *exporterConfig) (metric.Exporter, 
 	if c.TLSConfig != nil {
 		tlsCreds := credentials.NewTLS(c.TLSConfig)
 		opts = append(opts, otlpmetricgrpc.WithTLSCredentials(tlsCreds))
-	} else if isLocalCollector {
+	} else if usePlaintext {
 		// Assume that the default endpoint (local collector) is non-TLS.
 		opts = append(opts, otlpmetricgrpc.WithTLSCredentials(insecure.NewCredentials()))
 	}
@@ -317,7 +285,7 @@ func newOTLPLogExporter(l logr.Logger, c *exporterConfig) (log.Exporter, error) 
 	if c.accessToken != "" {
 		headers["X-Sf-Token"] = c.accessToken
 	}
-	isLocalCollector := noneEnvVarSet(otelExporterOTLPEndpointKey, otelExporterOTLPLogsEndpointKey)
+	isLocalCollector := !otlpEndpointConfigured(otelExporterOTLPLogsEndpointKey)
 	protocol := otlpProtocol(l, otelLogsExporterOTLPProtocolKey)
 
 	if protocol == otlpProtocolHTTPProtobuf {
@@ -354,14 +322,24 @@ func newOTLPLogExporter(l logr.Logger, c *exporterConfig) (log.Exporter, error) 
 	return otlploggrpc.New(ctx, opts...)
 }
 
-// noneEnvVarSet returns true if none of provided env vars is set.
-func noneEnvVarSet(envs ...string) bool {
-	for _, env := range envs {
-		if _, ok := os.LookupEnv(env); ok {
-			return false
+// otlpEndpointConfigured treats empty endpoint values as unset, as the OTLP
+// exporters do.
+func otlpEndpointConfigured(signalEndpointKey string) bool {
+	return os.Getenv(otelExporterOTLPEndpointKey) != "" || os.Getenv(signalEndpointKey) != ""
+}
+
+// otlpTransportConfigured lets the exporter resolve transport settings when
+// the user configures them, including any signal-specific overrides.
+func otlpTransportConfigured(signal string) bool {
+	const commonPrefix = "OTEL_EXPORTER_OTLP_"
+	signalPrefix := commonPrefix + signal + "_"
+	for _, setting := range []string{"INSECURE", "CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY"} {
+		if strings.TrimSpace(os.Getenv(signalPrefix+setting)) != "" ||
+			strings.TrimSpace(os.Getenv(commonPrefix+setting)) != "" {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // notNone returns if s is not empty or set to none.

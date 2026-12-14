@@ -40,6 +40,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Treat empty OTLP endpoint variables as unset for traces, metrics, and logs in
+  `github.com/signalfx/splunk-otel-go/distro`. Without an endpoint override,
+  an empty or `none` value for `SPLUNK_REALM` selects the default local
+  collector for traces and metrics. Their plaintext default applies when no
+  explicit transport security settings are configured.
 - Close the traced database pool and return `nil` with the original error
   when the initial ping fails in
   `github.com/signalfx/splunk-otel-go/instrumentation/github.com/jinzhu/gorm/splunkgorm`.

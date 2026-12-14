@@ -323,7 +323,7 @@ func TestRunOTLPGRPCTracesExporterTLS(t *testing.T) {
 
 func TestRunTracesExporterDefault(t *testing.T) {
 	// Start collector at default address.
-	coll := &collector{Endpoint: "localhost:4317"} //nolint:goconst // Tests intentionally exercise the default collector endpoint literal.
+	coll := &collector{Endpoint: defaultTestGRPCEndpoint}
 	coll.Start(t)
 	t.Setenv("OTEL_TRACES_EXPORTER", "")
 
@@ -529,7 +529,7 @@ func TestRunOTLPGRPCMetricsExporterTLS(t *testing.T) {
 func TestRunMetricsExporterDefault(t *testing.T) {
 	// Start collector at default address.
 	// By default the metrics exporter is OTLP.
-	coll := &collector{Endpoint: "localhost:4317"}
+	coll := &collector{Endpoint: defaultTestGRPCEndpoint}
 	coll.Start(t)
 	t.Setenv("OTEL_METRICS_EXPORTER", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+coll.Endpoint)
@@ -542,7 +542,7 @@ func TestRunMetricsExporterDefault(t *testing.T) {
 
 func TestRunMetricsExporterNone(t *testing.T) {
 	// Start collector at default address.
-	coll := &collector{Endpoint: "localhost:4317"}
+	coll := &collector{Endpoint: defaultTestGRPCEndpoint}
 	coll.Start(t)
 	t.Setenv("OTEL_METRICS_EXPORTER", "none")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+coll.Endpoint)
@@ -1029,7 +1029,7 @@ type (
 	testIDGenerator struct{}
 )
 
-func (coll *collector) Start(t *testing.T) {
+func (coll *collector) Start(t *testing.T, opts ...grpc.ServerOption) {
 	if coll.Endpoint == "" {
 		coll.Endpoint = "localhost:0"
 	}
@@ -1041,7 +1041,6 @@ func (coll *collector) Start(t *testing.T) {
 	coll.metricsService = &collectorMetricsServiceServer{}
 	coll.logsService = &collectorLogsServiceServer{}
 
-	var opts []grpc.ServerOption
 	if coll.TLS {
 		creds := credentials.NewTLS(serverTLSConfig(t))
 		opts = append(opts, grpc.Creds(creds))
