@@ -52,6 +52,10 @@ The release requires at least [Go 1.26].
   `github.com/signalfx/splunk-otel-go/instrumentation/github.com/jinzhu/gorm/splunkgorm`.
   Call `splunkgorm.Open` again to retry.
   ([#5077](https://github.com/signalfx/splunk-otel-go/pull/5077))
+- Return the error from the wrapped producer instead of panicking when
+  `Produce` is called with a nil message or a message without a topic in
+  `github.com/signalfx/splunk-otel-go/instrumentation/github.com/confluentinc/confluent-kafka-go/v2/kafka/splunkkafka`.
+  ([#5076](https://github.com/signalfx/splunk-otel-go/pull/5076))
 - Stop recording `driver.ErrSkip` as an error in connection execution and query
   spans in
   `github.com/signalfx/splunk-otel-go/instrumentation/database/sql/splunksql`.
@@ -81,6 +85,12 @@ The release requires at least [Go 1.26].
   The `database/sql` package uses a prepared statement when a connection cannot
   execute or query directly.
   ([#5019](https://github.com/signalfx/splunk-otel-go/pull/5019))
+- End the span and record the error when `Producer.Produce` fails while a
+  delivery channel is provided in
+  `github.com/signalfx/splunk-otel-go/instrumentation/github.com/confluentinc/confluent-kafka-go/v2/kafka/splunkkafka`.
+  Previously the span was never ended and a goroutine was left running until
+  `Producer.Close`.
+  ([#5035](https://github.com/signalfx/splunk-otel-go/pull/5035))
 
 ### Removed
 

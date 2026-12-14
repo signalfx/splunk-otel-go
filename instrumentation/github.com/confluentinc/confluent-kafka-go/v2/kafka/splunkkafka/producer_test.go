@@ -19,15 +19,21 @@ package splunkkafka
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	semconv "go.opentelemetry.io/otel/semconv/v1.17.0"
 	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/goleak"
 )
 
 func TestNewProducerType(t *testing.T) {
@@ -179,4 +185,110 @@ func TestProduceSpan(t *testing.T) {
 		assert.Contains(t, attrs, semconv.MessagingKafkaMessageKeyKey.String(keys[i]))
 		assert.Contains(t, attrs, semconv.MessagingKafkaDestinationPartitionKey.Int64(1))
 	}
+}
+
+func TestProduceErrorWithDeliveryChannel(t *testing.T) {
+	sr := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
+	p, err := NewProducer(&kafka.ConfigMap{"message.max.bytes": 1000}, WithTracerProvider(tp))
+	require.NoError(t, err)
+	t.Cleanup(p.Close)
+
+	// Any goroutine left behind by Produce must show up as a leak while the
+	// producer is still open.
+	opt := goleak.IgnoreCurrent()
+
+	// The message is larger than message.max.bytes, so Produce fails
+	// right away and nothing is ever sent on the delivery channel.
+	msg := &kafka.Message{
+		TopicPartition: kafka.TopicPartition{
+			Topic:     &testTopic,
+			Partition: kafka.PartitionAny,
+		},
+		Value: make([]byte, 2000),
+	}
+	err = p.Produce(msg, make(chan kafka.Event, 1))
+	require.Error(t, err)
+
+	// The span is ended before Produce returns, no waiting needed.
+	ended := sr.Ended()
+	require.Len(t, ended, 1)
+	span := ended[0]
+	assert.Equal(t, codes.Error, span.Status().Code)
+	assert.Equal(t, err.Error(), span.Status().Description)
+
+	goleak.VerifyNone(t, opt)
+}
+
+// closeOnEnd is a span processor that runs fn when a span ends.
+type closeOnEnd struct{ fn func() }
+
+func (closeOnEnd) OnStart(context.Context, sdktrace.ReadWriteSpan) {}
+func (c closeOnEnd) OnEnd(sdktrace.ReadOnlySpan)                   { c.fn() }
+func (closeOnEnd) Shutdown(context.Context) error                  { return nil }
+func (closeOnEnd) ForceFlush(context.Context) error                { return nil }
+
+func TestProduceErrorWithDeliveryChannelCloseInOnEnd(t *testing.T) {
+	var (
+		p    *Producer
+		once sync.Once
+	)
+	closeProducer := func() { once.Do(p.Close) }
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(closeOnEnd{fn: closeProducer}))
+
+	var err error
+	p, err = NewProducer(&kafka.ConfigMap{"message.max.bytes": 1000}, WithTracerProvider(tp))
+	require.NoError(t, err)
+
+	msg := &kafka.Message{
+		TopicPartition: kafka.TopicPartition{
+			Topic:     &testTopic,
+			Partition: kafka.PartitionAny,
+		},
+		Value: make([]byte, 2000),
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- p.Produce(msg, make(chan kafka.Event, 1)) }()
+
+	select {
+	case err := <-done:
+		require.Error(t, err)
+		closeProducer()
+	case <-time.After(5 * time.Second):
+		// No cleanup here, Close would block on the deadlocked Produce.
+		t.Fatal("Produce deadlocked: Close called from OnEnd waits on the delivery slot Produce still holds")
+	}
+}
+
+func TestProduceInvalidMessage(t *testing.T) {
+	sr := make(spanRecorder)
+	tp := &fnTracerProvider{
+		tracer: func(string, ...trace.TracerOption) trace.Tracer {
+			return &fnTracer{start: sr.start}
+		},
+	}
+	p, err := NewProducer(&kafka.ConfigMap{}, WithTracerProvider(tp))
+	require.NoError(t, err)
+	t.Cleanup(p.Close)
+
+	tests := []struct {
+		name string
+		msg  *kafka.Message
+	}{
+		{name: "nil message", msg: nil},
+		{name: "nil topic", msg: &kafka.Message{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// The wrapped producer rejects these messages with an error, the
+			// instrumented one must do the same instead of panicking.
+			var err error
+			require.NotPanics(t, func() { err = p.Produce(tt.msg, nil) })
+			var kerr kafka.Error
+			require.ErrorAs(t, err, &kerr)
+			assert.Equal(t, kafka.ErrInvalidArg, kerr.Code())
+		})
+	}
+	assert.Empty(t, sr)
 }
