@@ -64,14 +64,29 @@ func TestRunOTLPDefaultTLS(t *testing.T) {
 
 func TestRunOTLPDefaultLogsTLS(t *testing.T) {
 	tlsConfig, caPath := localhostCollectorTLS(t)
+	tests := []struct {
+		name          string
+		emptyEndpoint bool
+		sharedTLS     bool
+	}{
+		{name: "unset endpoint with logs CA"},
+		{name: "empty endpoint with logs CA", emptyEndpoint: true},
+		{name: "unset endpoint with shared TLS settings", sharedTLS: true},
+		{name: "empty endpoint with shared TLS settings", emptyEndpoint: true, sharedTLS: true},
+	}
 	for _, protocol := range []string{testOTLPGRPCProtocol, testOTLPHTTPProtocol} {
-		for _, endpoint := range []string{"unset", "empty"} {
-			t.Run(protocol+"/"+endpoint+" endpoint", func(t *testing.T) {
+		for _, tc := range tests {
+			t.Run(protocol+"/"+tc.name, func(t *testing.T) {
 				clearOTLPTransportEnv(t)
 				t.Setenv("OTEL_LOGS_EXPORTER", "")
 				t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", protocol)
-				t.Setenv("OTEL_EXPORTER_OTLP_LOGS_CERTIFICATE", caPath)
-				if endpoint == "empty" {
+				if tc.sharedTLS {
+					t.Setenv(testOTLPEnvPrefix+"INSECURE", "false")
+					t.Setenv(testOTLPEnvPrefix+"CERTIFICATE", caPath)
+				} else {
+					t.Setenv("OTEL_EXPORTER_OTLP_LOGS_CERTIFICATE", caPath)
+				}
+				if tc.emptyEndpoint {
 					t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")
 				}
 
@@ -90,25 +105,44 @@ func TestRunOTLPDefaultLogsTLS(t *testing.T) {
 }
 
 func TestRunOTLPEmptyLogsEndpointWithSharedCA(t *testing.T) {
-	clearOTLPTransportEnv(t)
-	traces := &collector{TLS: true}
-	traces.Start(t)
-	logs := &collector{Endpoint: defaultTestGRPCEndpoint}
-	logs.Start(t)
-
 	cert, _ := testTLSCredentials(t)
-	t.Setenv("SPLUNK_REALM", "us0")
-	t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", writeOTLPCertificate(t, cert.Certificate[0]))
-	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://"+traces.Endpoint)
-	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")
-	t.Setenv("OTEL_TRACES_EXPORTER", "")
-	t.Setenv("OTEL_METRICS_EXPORTER", "none")
-	t.Setenv("OTEL_LOGS_EXPORTER", "")
-	t.Setenv("OTEL_TRACES_SAMPLER", "always_on")
+	caPath := writeOTLPCertificate(t, cert.Certificate[0])
+	for _, tc := range []struct {
+		name         string
+		logsInsecure bool
+		sharedSecure bool
+	}{
+		{name: "default plaintext logs"},
+		{name: "explicit plaintext logs", logsInsecure: true},
+		{name: "explicit plaintext logs with shared TLS", logsInsecure: true, sharedSecure: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearOTLPTransportEnv(t)
+			traces := &collector{TLS: true}
+			traces.Start(t)
+			logs := &collector{Endpoint: defaultTestGRPCEndpoint}
+			logs.Start(t)
 
-	emitAllOTLPSignals(t)
-	assertHasSpan(t, traces.ExportedSpans())
-	assertHasLog(t, logs.ExportedLogs())
+			t.Setenv("SPLUNK_REALM", "us0")
+			t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", caPath)
+			t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://"+traces.Endpoint)
+			t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")
+			if tc.sharedSecure {
+				t.Setenv(testOTLPEnvPrefix+"INSECURE", "false")
+			}
+			if tc.logsInsecure {
+				t.Setenv("OTEL_EXPORTER_OTLP_LOGS_INSECURE", "true")
+			}
+			t.Setenv("OTEL_TRACES_EXPORTER", "")
+			t.Setenv("OTEL_METRICS_EXPORTER", "none")
+			t.Setenv("OTEL_LOGS_EXPORTER", "")
+			t.Setenv("OTEL_TRACES_SAMPLER", "always_on")
+
+			emitAllOTLPSignals(t)
+			assertHasSpan(t, traces.ExportedSpans())
+			assertHasLog(t, logs.ExportedLogs())
+		})
+	}
 }
 
 func verifyDefaultTLSGRPCExports(t *testing.T, tlsConfig *tls.Config) {

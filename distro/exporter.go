@@ -285,8 +285,8 @@ func newOTLPLogExporter(l logr.Logger, c *exporterConfig) (log.Exporter, error) 
 	if c.accessToken != "" {
 		headers["X-Sf-Token"] = c.accessToken
 	}
-	usePlaintext := !otlpEndpointConfigured(otelExporterOTLPLogsEndpointKey) && !otlpTransportConfigured("LOGS")
 	protocol := otlpProtocol(l, otelLogsExporterOTLPProtocolKey)
+	usePlaintext := usePlaintextLogsCollector(protocol)
 
 	if protocol == otlpProtocolHTTPProtobuf {
 		var opts []otlploghttp.Option
@@ -328,17 +328,31 @@ func otlpEndpointConfigured(signalEndpointKey string) bool {
 	return os.Getenv(otelExporterOTLPEndpointKey) != "" || os.Getenv(signalEndpointKey) != ""
 }
 
-// otlpTransportConfigured reports whether the exporter should resolve its
-// transport security settings without the distro's plaintext default.
-func otlpTransportConfigured(signal string) bool {
-	const prefix = "OTEL_EXPORTER_OTLP_"
-	if otlpTransportConfiguredForPrefix(prefix + signal + "_") {
+const otlpEnvPrefix = "OTEL_EXPORTER_OTLP_"
+
+func usePlaintextLogsCollector(protocol string) bool {
+	if otlpEndpointConfigured(otelExporterOTLPLogsEndpointKey) {
+		return false
+	}
+
+	const logsPrefix = otlpEnvPrefix + "LOGS_"
+	// The gRPC exporter prefers CA-derived credentials over the insecure
+	// flag. Supply plaintext credentials when logs explicitly request them.
+	if protocol == otlpProtocolGRPC && strings.ToLower(os.Getenv(logsPrefix+"INSECURE")) == "true" {
 		return true
 	}
 
-	// Keep the default logs collector plaintext when only shared transport
-	// settings are present. Other signals can use those settings for TLS.
-	return signal != "LOGS" && otlpTransportConfiguredForPrefix(prefix)
+	// A shared CA alone can serve another signal. A shared INSECURE=false
+	// explicitly requests TLS for logs without a signal-specific override.
+	return !otlpTransportConfiguredForPrefix(logsPrefix) &&
+		strings.ToLower(os.Getenv(otlpEnvPrefix+"INSECURE")) != "false"
+}
+
+// otlpTransportConfigured reports whether the traces or metrics exporter
+// should resolve transport security without the distro's plaintext default.
+func otlpTransportConfigured(signal string) bool {
+	return otlpTransportConfiguredForPrefix(otlpEnvPrefix+signal+"_") ||
+		otlpTransportConfiguredForPrefix(otlpEnvPrefix)
 }
 
 func otlpTransportConfiguredForPrefix(prefix string) bool {
