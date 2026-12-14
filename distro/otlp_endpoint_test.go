@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -40,11 +41,13 @@ const (
 )
 
 func TestRunOTLPDefaultPlaintext(t *testing.T) {
+	unusedCredential := filepath.Join(t.TempDir(), "unused.pem")
 	tests := []struct {
-		name           string
-		realm          string
-		setRealm       bool
-		emptyEndpoints []string
+		name              string
+		realm             string
+		setRealm          bool
+		emptyEndpoints    []string
+		clientTLSSettings []string
 	}{
 		{name: "unset realm and endpoints"},
 		{name: "none realm", realm: "none", setRealm: true},
@@ -56,6 +59,25 @@ func TestRunOTLPDefaultPlaintext(t *testing.T) {
 				"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
 				"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
 				"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+			},
+		},
+		{
+			name:              "lone shared client key",
+			clientTLSSettings: []string{testOTLPEnvPrefix + "CLIENT_KEY"},
+		},
+		{
+			name: "lone signal client certificates",
+			clientTLSSettings: []string{
+				testOTLPEnvPrefix + "TRACES_CLIENT_CERTIFICATE",
+				testOTLPEnvPrefix + "METRICS_CLIENT_CERTIFICATE",
+			},
+		},
+		{
+			name: "client certificate and keys in different scopes",
+			clientTLSSettings: []string{
+				testOTLPEnvPrefix + "CLIENT_CERTIFICATE",
+				testOTLPEnvPrefix + "TRACES_CLIENT_KEY",
+				testOTLPEnvPrefix + "METRICS_CLIENT_KEY",
 			},
 		},
 	}
@@ -79,6 +101,10 @@ func TestRunOTLPDefaultPlaintext(t *testing.T) {
 				}
 				for _, key := range tt.emptyEndpoints {
 					t.Setenv(key, "")
+				}
+				// The exporter ignores incomplete pairs without reading their files.
+				for _, key := range tt.clientTLSSettings {
+					t.Setenv(key, unusedCredential)
 				}
 				t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", protocol.name)
 				t.Setenv("OTEL_TRACES_EXPORTER", "")

@@ -76,6 +76,16 @@ func TestOTLPRealmEndpoint(t *testing.T) {
 	}
 }
 
+func TestOTLPTransportConfiguredClientPair(t *testing.T) {
+	const prefix = "OTEL_EXPORTER_OTLP_TRACES_"
+	t.Setenv(prefix+"INSECURE", "")
+	t.Setenv(prefix+"CERTIFICATE", "")
+	t.Setenv(prefix+"CLIENT_CERTIFICATE", "client-cert.pem")
+	t.Setenv(prefix+"CLIENT_KEY", "client-key.pem")
+
+	assert.True(t, otlpTransportConfiguredForPrefix(prefix))
+}
+
 func TestOTLPProtocol(t *testing.T) {
 	newTestLogger := func() (*bytes.Buffer, logr.Logger) {
 		var buf bytes.Buffer

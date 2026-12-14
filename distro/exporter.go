@@ -285,7 +285,7 @@ func newOTLPLogExporter(l logr.Logger, c *exporterConfig) (log.Exporter, error) 
 	if c.accessToken != "" {
 		headers["X-Sf-Token"] = c.accessToken
 	}
-	isLocalCollector := !otlpEndpointConfigured(otelExporterOTLPLogsEndpointKey)
+	usePlaintext := !otlpEndpointConfigured(otelExporterOTLPLogsEndpointKey) && !otlpTransportConfigured("LOGS")
 	protocol := otlpProtocol(l, otelLogsExporterOTLPProtocolKey)
 
 	if protocol == otlpProtocolHTTPProtobuf {
@@ -297,7 +297,7 @@ func newOTLPLogExporter(l logr.Logger, c *exporterConfig) (log.Exporter, error) 
 
 		if c.TLSConfig != nil {
 			opts = append(opts, otlploghttp.WithTLSClientConfig(c.TLSConfig))
-		} else if isLocalCollector {
+		} else if usePlaintext {
 			// Assume that the default endpoint (local collector) is non-TLS.
 			opts = append(opts, otlploghttp.WithInsecure())
 		}
@@ -314,7 +314,7 @@ func newOTLPLogExporter(l logr.Logger, c *exporterConfig) (log.Exporter, error) 
 	if c.TLSConfig != nil {
 		tlsCreds := credentials.NewTLS(c.TLSConfig)
 		opts = append(opts, otlploggrpc.WithTLSCredentials(tlsCreds))
-	} else if isLocalCollector {
+	} else if usePlaintext {
 		// Assume that the default endpoint (local collector) is non-TLS.
 		opts = append(opts, otlploggrpc.WithTLSCredentials(insecure.NewCredentials()))
 	}
@@ -328,18 +328,25 @@ func otlpEndpointConfigured(signalEndpointKey string) bool {
 	return os.Getenv(otelExporterOTLPEndpointKey) != "" || os.Getenv(signalEndpointKey) != ""
 }
 
-// otlpTransportConfigured lets the exporter resolve transport settings when
-// the user configures them, including any signal-specific overrides.
+// otlpTransportConfigured reports whether the exporter should resolve its
+// transport security settings without the distro's plaintext default.
 func otlpTransportConfigured(signal string) bool {
-	const commonPrefix = "OTEL_EXPORTER_OTLP_"
-	signalPrefix := commonPrefix + signal + "_"
-	for _, setting := range []string{"INSECURE", "CERTIFICATE", "CLIENT_CERTIFICATE", "CLIENT_KEY"} {
-		if strings.TrimSpace(os.Getenv(signalPrefix+setting)) != "" ||
-			strings.TrimSpace(os.Getenv(commonPrefix+setting)) != "" {
-			return true
-		}
+	const prefix = "OTEL_EXPORTER_OTLP_"
+	if otlpTransportConfiguredForPrefix(prefix + signal + "_") {
+		return true
 	}
-	return false
+
+	// Keep the default logs collector plaintext when only shared transport
+	// settings are present. Other signals can use those settings for TLS.
+	return signal != "LOGS" && otlpTransportConfiguredForPrefix(prefix)
+}
+
+func otlpTransportConfiguredForPrefix(prefix string) bool {
+	configured := func(setting string) bool {
+		return strings.TrimSpace(os.Getenv(prefix+setting)) != ""
+	}
+	return configured("INSECURE") || configured("CERTIFICATE") ||
+		(configured("CLIENT_CERTIFICATE") && configured("CLIENT_KEY"))
 }
 
 // notNone returns if s is not empty or set to none.

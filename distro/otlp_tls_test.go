@@ -62,6 +62,33 @@ func TestRunOTLPDefaultTLS(t *testing.T) {
 	}
 }
 
+func TestRunOTLPDefaultLogsTLS(t *testing.T) {
+	tlsConfig, caPath := localhostCollectorTLS(t)
+	for _, protocol := range []string{testOTLPGRPCProtocol, testOTLPHTTPProtocol} {
+		for _, endpoint := range []string{"unset", "empty"} {
+			t.Run(protocol+"/"+endpoint+" endpoint", func(t *testing.T) {
+				clearOTLPTransportEnv(t)
+				t.Setenv("OTEL_LOGS_EXPORTER", "")
+				t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", protocol)
+				t.Setenv("OTEL_EXPORTER_OTLP_LOGS_CERTIFICATE", caPath)
+				if endpoint == "empty" {
+					t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")
+				}
+
+				if protocol == testOTLPHTTPProtocol {
+					verifyDefaultHTTPExports(t, tlsConfig, "/v1/logs")
+					return
+				}
+
+				coll := &collector{Endpoint: defaultTestGRPCEndpoint}
+				coll.Start(t, grpc.Creds(credentials.NewTLS(tlsConfig)))
+				emitAllOTLPSignals(t)
+				assertHasLog(t, coll.ExportedLogs())
+			})
+		}
+	}
+}
+
 func TestRunOTLPEmptyLogsEndpointWithSharedCA(t *testing.T) {
 	clearOTLPTransportEnv(t)
 	traces := &collector{TLS: true}
