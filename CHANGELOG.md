@@ -45,6 +45,15 @@ The release requires at least [Go 1.26].
 - Align span collection count limits with OpenTelemetry defaults.
   ([#4880](https://github.com/signalfx/splunk-otel-go/pull/4880))
 
+### Removed
+
+- Remove deprecated Go runtime metrics, including `runtime.uptime`, and the
+  `OTEL_GO_X_DEPRECATED_RUNTIME_METRICS` environment variable. Update dashboards
+  and detectors to use the `go.*` runtime metrics. For example, replace
+  `process.runtime.go.goroutines` with `go.goroutine.count`. See
+  [OpenTelemetry runtime metrics][otel-runtime-v0.73.0] for more information.
+  ([#5107](https://github.com/signalfx/splunk-otel-go/pull/5107))
+
 ### Fixed
 
 - Treat empty OTLP endpoint variables as unset for traces, metrics, and logs in
@@ -99,15 +108,6 @@ The release requires at least [Go 1.26].
   Previously the span was never ended and a goroutine was left running until
   `Producer.Close`.
   ([#5035](https://github.com/signalfx/splunk-otel-go/pull/5035))
-
-### Removed
-
-- Remove deprecated Go runtime metrics, including `runtime.uptime`, and the
-  `OTEL_GO_X_DEPRECATED_RUNTIME_METRICS` environment variable. Update dashboards
-  and detectors to use the `go.*` runtime metrics. For example, replace
-  `process.runtime.go.goroutines` with `go.goroutine.count`. See
-  [OpenTelemetry runtime metrics][otel-runtime-v0.73.0] for more information.
-  ([#5107](https://github.com/signalfx/splunk-otel-go/pull/5107))
 
 ## [1.36.0] - 2026-10-07
 
