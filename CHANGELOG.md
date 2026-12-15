@@ -47,6 +47,14 @@ The release requires at least [Go 1.26].
 
 ### Fixed
 
+- Treat empty OTLP endpoint variables as unset for traces, metrics, and logs in
+  `github.com/signalfx/splunk-otel-go/distro`. Without an endpoint override,
+  an empty or `none` value for `SPLUNK_REALM` selects the default local
+  collector for traces and metrics. Their plaintext default applies when no
+  explicit transport security settings are configured. Logs honor signal-specific
+  transport settings and an explicit shared TLS choice at the default endpoint.
+  OTLP/HTTP logs also use shared TLS credentials at that endpoint.
+  ([#5128](https://github.com/signalfx/splunk-otel-go/pull/5128))
 - Close the traced database pool and return `nil` with the original error
   when the initial ping fails in
   `github.com/signalfx/splunk-otel-go/instrumentation/github.com/jinzhu/gorm/splunkgorm`.
