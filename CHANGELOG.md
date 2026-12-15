@@ -8,6 +8,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-15
+
+This release upgrades [OpenTelemetry Go to v1.48.0/v0.70.0/v0.24.0/v0.1.1][otel-v1.48.0]
+and [OpenTelemetry Go Contrib to v1.48.0/v2.7.0/v0.73.0/v0.39.0/v0.28.0/v0.21.1/v0.17.1/v0.20.0][contrib-v1.48.0].
+
+The release requires at least [Go 1.26].
+
 > [!WARNING]
 > This release changes the default span collection count limits from unlimited
 > (or `1000` for span links) to the OpenTelemetry default of `128`. This reduces
@@ -37,6 +44,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Align span collection count limits with OpenTelemetry defaults.
   ([#4880](https://github.com/signalfx/splunk-otel-go/pull/4880))
+
+### Removed
+
+- Remove deprecated Go runtime metrics, including `runtime.uptime`, and the
+  `OTEL_GO_X_DEPRECATED_RUNTIME_METRICS` environment variable. Update dashboards
+  and detectors to use the `go.*` runtime metrics. For example, replace
+  `process.runtime.go.goroutines` with `go.goroutine.count`. See
+  [OpenTelemetry runtime metrics][otel-runtime-v0.73.0] for more information.
+  ([#5107](https://github.com/signalfx/splunk-otel-go/pull/5107))
 
 ### Fixed
 
@@ -92,13 +108,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Previously the span was never ended and a goroutine was left running until
   `Producer.Close`.
   ([#5035](https://github.com/signalfx/splunk-otel-go/pull/5035))
-
-### Removed
-
-- Remove deprecated Go runtime metrics, including `runtime.uptime`, with the
-  OpenTelemetry runtime instrumentation update. Use the `go.*` metrics instead;
-  `OTEL_GO_X_DEPRECATED_RUNTIME_METRICS` no longer enables the old metrics.
-  ([#5107](https://github.com/signalfx/splunk-otel-go/pull/5107))
 
 ## [1.36.0] - 2026-10-07
 
@@ -970,7 +979,8 @@ an impedance mismatch with this duplicate batching.
 - Add [`splunkhttp`](./instrumentation/net/http/splunkhttp) module providing
   additional Splunk specific instrumentation for `net/http`.
 
-[Unreleased]: https://github.com/signalfx/splunk-otel-go/compare/v1.36.0...HEAD
+[Unreleased]: https://github.com/signalfx/splunk-otel-go/compare/v1.37.0...HEAD
+[1.37.0]: https://github.com/signalfx/splunk-otel-go/releases/tag/v1.37.0
 [1.36.0]: https://github.com/signalfx/splunk-otel-go/releases/tag/v1.36.0
 [1.35.0]: https://github.com/signalfx/splunk-otel-go/releases/tag/v1.35.0
 [1.34.0]: https://github.com/signalfx/splunk-otel-go/releases/tag/v1.34.0
@@ -1020,6 +1030,7 @@ an impedance mismatch with this duplicate batching.
 [0.1.0]: https://github.com/signalfx/splunk-otel-go/releases/tag/v0.1.0
 
 [otel-v1.47.0]: https://github.com/open-telemetry/opentelemetry-go/releases/tag/v1.47.0
+[otel-v1.48.0]: https://github.com/open-telemetry/opentelemetry-go/releases/tag/v1.48.0
 [otel-v1.46.0]: https://github.com/open-telemetry/opentelemetry-go/releases/tag/v1.46.0
 [otel-v1.45.0]: https://github.com/open-telemetry/opentelemetry-go/releases/tag/v1.45.0
 [otel-v1.44.0]: https://github.com/open-telemetry/opentelemetry-go/releases/tag/v1.44.0
@@ -1067,6 +1078,8 @@ an impedance mismatch with this duplicate batching.
 [otel-v0.19.0]: https://github.com/open-telemetry/opentelemetry-go/releases/tag/v0.19.0
 
 [contrib-v1.47.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.47.0
+[contrib-v1.48.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.48.0
+[otel-runtime-v0.73.0]: https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/runtime@v0.73.0#Start
 [contrib-v1.46.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.46.0
 [contrib-v1.45.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.45.0
 [contrib-v1.44.0]: https://github.com/open-telemetry/opentelemetry-go-contrib/releases/tag/v1.44.0

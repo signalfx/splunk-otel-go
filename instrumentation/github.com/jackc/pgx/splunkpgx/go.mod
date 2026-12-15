@@ -6,7 +6,7 @@ require (
 	github.com/jackc/pgx/v4 v4.18.3
 	github.com/moby/moby/api v1.57.1
 	github.com/ory/dockertest/v4 v4.0.1
-	github.com/signalfx/splunk-otel-go/instrumentation/database/sql/splunksql v1.36.0
+	github.com/signalfx/splunk-otel-go/instrumentation/database/sql/splunksql v1.37.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
@@ -38,7 +38,7 @@ require (
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
-	github.com/signalfx/splunk-otel-go/instrumentation/internal v1.36.0 // indirect
+	github.com/signalfx/splunk-otel-go/instrumentation/internal v1.37.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect

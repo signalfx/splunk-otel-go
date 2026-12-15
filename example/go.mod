@@ -3,8 +3,8 @@ module github.com/signalfx/splunk-otel-go/example
 go 1.26.0
 
 require (
-	github.com/signalfx/splunk-otel-go/distro v1.36.0
-	github.com/signalfx/splunk-otel-go/instrumentation/net/http/splunkhttp v1.36.0
+	github.com/signalfx/splunk-otel-go/distro v1.37.0
+	github.com/signalfx/splunk-otel-go/instrumentation/net/http/splunkhttp v1.37.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 	golang.org/x/sync v0.25.0
 )
