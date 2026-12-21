@@ -1,6 +1,6 @@
 services:
   otel-collector:
-    image: quay.io/signalfx/splunk-otel-collector:0.166.0@sha256:0d936787760a3b7163c91a8019df12a57f186633268f6b4d62adf7d4e2594986
+    image: quay.io/signalfx/splunk-otel-collector:0.167.0@sha256:0c7b31910788256406b65ca9020e2c56db7a62d8c7657de59ce348344e23d900
     environment:
       - SPLUNK_ACCESS_TOKEN
       - SPLUNK_REALM=us0
